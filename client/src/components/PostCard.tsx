@@ -4,21 +4,24 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { ChevronDown, ChevronUp, Edit2, Check, Wand2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Edit2, Check, Wand2, Send } from 'lucide-react';
 import { ImageStyleEditor } from '@/components/ImageStyleEditor';
+import { PublishNowDialog } from '@/components/PublishNowDialog';
 import type { Post } from '@/hooks/usePostsData';
 
 interface PostCardProps {
   post: Post;
   onUpdate: (field: keyof Post, value: any) => void;
   onToggleApproval: () => void;
+  onPublish?: (postId: string) => void;
 }
 
-export function PostCard({ post, onUpdate, onToggleApproval }: PostCardProps) {
+export function PostCard({ post, onUpdate, onToggleApproval, onPublish }: PostCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [editingField, setEditingField] = useState<string | null>(null);
   const [editValues, setEditValues] = useState<{ [key: string]: string }>({});
   const [styleEditorOpen, setStyleEditorOpen] = useState(false);
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
 
   const handleStartEdit = (field: string, value: string) => {
     setEditingField(field);
@@ -118,16 +121,27 @@ export function PostCard({ post, onUpdate, onToggleApproval }: PostCardProps) {
             </div>
             <p className="text-sm text-gray-500">Post #{post.order + 1}</p>
           </div>
-          <button
-            onClick={() => setExpanded(!expanded)}
-            className="p-2 hover:bg-gray-100 rounded transition"
-          >
-            {expanded ? (
-              <ChevronUp className="w-5 h-5" />
-            ) : (
-              <ChevronDown className="w-5 h-5" />
+          <div className="flex items-center gap-2">
+            {post.approved && (
+              <button
+                onClick={() => setPublishDialogOpen(true)}
+                className="p-2 hover:bg-blue-100 rounded transition" 
+                title="即時發佈此貼文"
+              >
+                <Send className="w-5 h-5 text-blue-600" />
+              </button>
             )}
-          </button>
+            <button
+              onClick={() => setExpanded(!expanded)}
+              className="p-2 hover:bg-gray-100 rounded transition"
+            >
+              {expanded ? (
+                <ChevronUp className="w-5 h-5" />
+              ) : (
+                <ChevronDown className="w-5 h-5" />
+              )}
+            </button>
+          </div>
         </div>
       </CardHeader>
 
@@ -198,6 +212,19 @@ export function PostCard({ post, onUpdate, onToggleApproval }: PostCardProps) {
           />
         </CardContent>
       )}
+
+      {/* 即時發佈對話框 */}
+      <PublishNowDialog
+        open={publishDialogOpen}
+        onOpenChange={setPublishDialogOpen}
+        post={post}
+        onPublished={(postId) => {
+          setPublishDialogOpen(false);
+          if (onPublish) {
+            onPublish(postId);
+          }
+        }}
+      />
     </Card>
   );
 }

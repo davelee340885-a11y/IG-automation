@@ -120,6 +120,9 @@ export default function ReviewPage() {
                   post={post}
                   onUpdate={(field, value) => updatePost(post.id, field, value)}
                   onToggleApproval={() => toggleApproval(post.id)}
+                  onPublish={(postId) => {
+                    console.log(`Post ${postId} published successfully`);
+                  }}
                 />
               ))}
             </div>
