@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button';
 import { Loader2, Send, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { publishPostToInstagram, validatePublishRequest, logPublishHistory } from '@/lib/publishService';
 import type { Post } from '@/hooks/usePostsData';
 
 interface PublishNowDialogProps {
@@ -35,38 +36,41 @@ export function PublishNowDialog({
     try {
       toast.loading('正在發佈到 Instagram...');
 
-      // 調用發佈 API
-      const response = await fetch('/api/publish-post', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          postId: post.id,
-          imageUrl: post.imageUrl,
-          caption: `${post.content}\n\n${post.hashtags}`,
-          title: post.mainTitle,
-        }),
-      });
+      // 驗證發佈請求
+      const publishRequest = {
+        postId: post.id,
+        imageUrl: post.imageUrl,
+        caption: `${post.content}\n\n${post.hashtags}`,
+        title: post.mainTitle,
+      };
 
-      if (!response.ok) {
-        throw new Error(`發佈失敗: ${response.statusText}`);
+      const validation = validatePublishRequest(publishRequest);
+      if (!validation.valid) {
+        throw new Error(validation.errors.join(', '));
       }
 
-      const data = await response.json();
+      // 調用發佈服務
+      const result = await publishPostToInstagram(publishRequest);
 
-      setPublishResult({
-        success: true,
-        mediaId: data.mediaId,
-        url: data.postUrl,
-        message: '貼文已成功發佈到 Instagram！',
-      });
+      if (result.success && result.mediaId) {
+        // 記錄發佈歷史
+        logPublishHistory(post.id, result.mediaId, new Date());
 
-      toast.success('發佈成功！');
+        setPublishResult({
+          success: true,
+          mediaId: result.mediaId,
+          url: result.postUrl,
+          message: result.message,
+        });
 
-      // 觸發回調
-      if (onPublished) {
-        onPublished(post.id);
+        toast.success('發佈成功！');
+
+        // 觸發回調
+        if (onPublished) {
+          onPublished(post.id);
+        }
+      } else {
+        throw new Error(result.message || '發佈失敗');
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : '發佈失敗';
@@ -158,7 +162,11 @@ export function PublishNowDialog({
 
                 {publishResult.url && (
                   <Button
-                    onClick={() => window.open(publishResult.url, '_blank')}
+                    onClick={() => {
+                      if (publishResult.url) {
+                        window.open(publishResult.url, '_blank');
+                      }
+                    }}
                     variant="outline"
                     className="w-full"
                   >
