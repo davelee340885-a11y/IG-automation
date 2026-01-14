@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Loader2, Send, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { publishPostToInstagram, validatePublishRequest, logPublishHistory } from '@/lib/publishService';
+import { trpc } from '@/lib/trpc';
 import type { Post } from '@/hooks/usePostsData';
 
 interface PublishNowDialogProps {
@@ -19,6 +20,7 @@ export function PublishNowDialog({
   post,
   onPublished,
 }: PublishNowDialogProps) {
+  const trpcUtils = trpc.useUtils();
   const [publishing, setPublishing] = useState(false);
   const [publishResult, setPublishResult] = useState<{
     success: boolean;
@@ -50,7 +52,7 @@ export function PublishNowDialog({
       }
 
       // 調用發佈服務
-      const result = await publishPostToInstagram(publishRequest);
+      const result = await publishPostToInstagram(publishRequest, trpcUtils);
 
       if (result.success && result.mediaId) {
         // 記錄發佈歷史
