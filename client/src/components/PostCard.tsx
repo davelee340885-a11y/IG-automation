@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { ChevronDown, ChevronUp, Edit2, Check } from 'lucide-react';
+import { ChevronDown, ChevronUp, Edit2, Check, Wand2 } from 'lucide-react';
+import { ImageStyleEditor } from '@/components/ImageStyleEditor';
 import type { Post } from '@/hooks/usePostsData';
 
 interface PostCardProps {
@@ -17,6 +18,7 @@ export function PostCard({ post, onUpdate, onToggleApproval }: PostCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [editingField, setEditingField] = useState<string | null>(null);
   const [editValues, setEditValues] = useState<{ [key: string]: string }>({});
+  const [styleEditorOpen, setStyleEditorOpen] = useState(false);
 
   const handleStartEdit = (field: string, value: string) => {
     setEditingField(field);
@@ -133,7 +135,17 @@ export function PostCard({ post, onUpdate, onToggleApproval }: PostCardProps) {
         <CardContent className="space-y-4 border-t pt-4">
           {/* 圖片預覽 */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-600">圖片預覽</label>
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium text-gray-600">圖片預覽</label>
+              <button
+                onClick={() => setStyleEditorOpen(true)}
+                className="flex items-center gap-1 px-3 py-1 text-sm font-medium text-purple-600 hover:bg-purple-100 rounded transition"
+                title="編輯圖片風格"
+              >
+                <Wand2 className="w-4 h-4" />
+                編輯風格
+              </button>
+            </div>
             <div className="bg-gray-100 rounded-lg overflow-hidden">
               <img
                 src={post.imageUrl}
@@ -173,6 +185,17 @@ export function PostCard({ post, onUpdate, onToggleApproval }: PostCardProps) {
               <p className="text-blue-600 text-xs">{post.hashtags}</p>
             </div>
           </div>
+
+          {/* 圖片風格編輯對話框 */}
+          <ImageStyleEditor
+            open={styleEditorOpen}
+            onOpenChange={setStyleEditorOpen}
+            currentImageUrl={post.imageUrl}
+            currentTitle={post.mainTitle}
+            onImageGenerated={(newImageUrl) => {
+              onUpdate('imageUrl', newImageUrl);
+            }}
+          />
         </CardContent>
       )}
     </Card>
