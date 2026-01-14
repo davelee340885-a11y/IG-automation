@@ -1,67 +1,83 @@
 /**
  * 圖片上傳 API 路由
- * 將圖片上傳到 S3 並返回公開 URL
+ * 使用 manus-upload-file 工具上傳圖片到 CDN
  */
 
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { publicProcedure, router } from './_core/trpc';
-import { storagePut } from './storage';
+import { exec } from 'child_process';
+import { promisify } from 'util';
+import * as fs from 'fs';
+import * as path from 'path';
+
+const execAsync = promisify(exec);
 
 /**
- * 上傳圖片到 S3
+ * 上傳圖片到 CDN（使用 manus-upload-file 工具）
  */
 const uploadImage = publicProcedure
   .input(
     z.object({
-      imageUrl: z.string(), // 本地圖片 URL 或 base64 數據
+      imageUrl: z.string(), // 圖片路徑（相對或絕對）
       filename: z.string().optional(),
     })
   )
   .mutation(async ({ input }) => {
     try {
-      console.log('📤 開始上傳圖片到 S3...');
+      console.log('📤 開始上傳圖片到 CDN...');
+      console.log('   圖片路徑:', input.imageUrl);
 
-      // 獲取圖片數據
-      let imageBuffer: Buffer;
-      let contentType = 'image/png';
+      // 處理圖片路徑
+      let imagePath = input.imageUrl;
 
-      if (input.imageUrl.startsWith('data:')) {
-        // Base64 數據
-        const matches = input.imageUrl.match(/^data:([^;]+);base64,(.+)$/);
-        if (!matches) {
-          throw new Error('無效的 base64 數據');
-        }
-        contentType = matches[1] || 'image/png';
-        imageBuffer = Buffer.from(matches[2] || '', 'base64');
-      } else if (input.imageUrl.startsWith('http://') || input.imageUrl.startsWith('https://')) {
-        // 遠程 URL
-        const response = await fetch(input.imageUrl);
-        if (!response.ok) {
-          throw new Error(`無法獲取圖片: ${response.statusText}`);
-        }
-        const arrayBuffer = await response.arrayBuffer();
-        imageBuffer = Buffer.from(arrayBuffer);
-        contentType = response.headers.get('content-type') || 'image/png';
-      } else {
-        throw new Error('不支援的圖片 URL 格式');
+      // 如果是相對路徑（以 / 開頭但不是絕對路徑），轉換為絕對路徑
+      if (imagePath.startsWith('/') && !imagePath.startsWith('/home/')) {
+        // 前端 public 目錄的圖片
+        imagePath = path.join(process.cwd(), 'client', 'public', imagePath);
       }
 
-      // 生成文件名
-      const timestamp = Date.now();
-      const randomSuffix = Math.random().toString(36).substring(2, 8);
-      const filename = input.filename || `instagram-post-${timestamp}-${randomSuffix}.png`;
-      const fileKey = `healoop-instagram/${filename}`;
+      // 檢查文件是否存在
+      if (!fs.existsSync(imagePath)) {
+        throw new Error(`圖片文件不存在: ${imagePath}`);
+      }
 
-      // 上傳到 S3
-      console.log(`📦 上傳圖片: ${fileKey}`);
-      const { url } = await storagePut(fileKey, imageBuffer, contentType);
+      console.log('   實際路徑:', imagePath);
 
-      console.log(`✅ 圖片已上傳: ${url}`);
+      // 使用 manus-upload-file 上傳圖片
+      const command = `manus-upload-file "${imagePath}"`;
+      console.log('   執行命令:', command);
+
+      const { stdout, stderr } = await execAsync(command, {
+        timeout: 120000, // 120 秒超時
+      });
+
+      if (stderr && !stderr.includes('CDN URL:')) {
+        console.error('上傳錯誤:', stderr);
+        throw new Error(`上傳失敗: ${stderr}`);
+      }
+
+      // 解析輸出獲取 CDN URL
+      const output = stdout + stderr;
+      let cdnUrl = '';
+
+      for (const line of output.split('\n')) {
+        if (line.includes('CDN URL:')) {
+          cdnUrl = line.split('CDN URL:')[1].trim();
+          break;
+        }
+      }
+
+      if (!cdnUrl) {
+        console.error('完整輸出:', output);
+        throw new Error('無法從輸出中獲取 CDN URL');
+      }
+
+      console.log(`✅ 圖片已上傳: ${cdnUrl}`);
 
       return {
-        url,
-        fileKey,
+        url: cdnUrl,
+        fileKey: path.basename(imagePath),
       };
     } catch (error) {
       console.error('Upload image error:', error);
