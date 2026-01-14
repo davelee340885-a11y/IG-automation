@@ -9,11 +9,15 @@ import { publicProcedure, router } from './_core/trpc';
 
 // Instagram API 配置
 const INSTAGRAM_GRAPH_API_VERSION = 'v24.0';
-const INSTAGRAM_GRAPH_API_BASE = `https://graph.instagram.com/${INSTAGRAM_GRAPH_API_VERSION}`;
+const INSTAGRAM_GRAPH_API_BASE = `https://graph.facebook.com/${INSTAGRAM_GRAPH_API_VERSION}`;
 
 // 從環境變數讀取認證信息
-const INSTAGRAM_ACCESS_TOKEN = process.env.INSTAGRAM_ACCESS_TOKEN || 'EAAT7IzaTOnYBQTqfcaZAsWX7xqc3WJzt6QHSjyp3DvZCf6FPuFvFZCqsputLoOR55KWV33TwdWByA53BZBqVm8IJO7RBOiMeCG2I01dssbKKBQXjthoWBcCZAPZBMB7tVHlbIZBOVoA49yiE0heSbi5QgzssYrZCqV4hgLPT4j8Mw25d9HctiSN1WnMQDuu2jJJgDmqD4Um9oZBhCAnHWTPxvwidP4lcXWEoEv6KWQ6b6s57yywTUz8Y2dFkR9Plf3Nm90uv7qzkB1bHkCOZAkxcjK';
-const INSTAGRAM_ACCOUNT_ID = process.env.INSTAGRAM_ACCOUNT_ID || '17841478222717835';
+const INSTAGRAM_ACCESS_TOKEN = process.env.INSTAGRAM_ACCESS_TOKEN;
+const INSTAGRAM_ACCOUNT_ID = process.env.INSTAGRAM_ACCOUNT_ID;
+
+if (!INSTAGRAM_ACCESS_TOKEN || !INSTAGRAM_ACCOUNT_ID) {
+  console.error('Missing Instagram API credentials. Please set INSTAGRAM_ACCESS_TOKEN and INSTAGRAM_ACCOUNT_ID environment variables.');
+}
 
 /**
  * 創建媒體容器
@@ -145,9 +149,50 @@ const publishMedia = publicProcedure
   });
 
 /**
+ * 驗證 Access Token
+ */
+const verifyToken = publicProcedure.query(async () => {
+  try {
+    if (!INSTAGRAM_ACCESS_TOKEN || !INSTAGRAM_ACCOUNT_ID) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: '缺少 Instagram API 認證信息',
+      });
+    }
+
+    // 使用 Graph API 驗證 Token
+    const response = await fetch(
+      `${INSTAGRAM_GRAPH_API_BASE}/${INSTAGRAM_ACCOUNT_ID}?fields=id,username&access_token=${INSTAGRAM_ACCESS_TOKEN}`
+    );
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `Access Token 無效: ${errorData.error?.message || response.statusText}`,
+      });
+    }
+
+    const data = await response.json();
+    return {
+      valid: true,
+      accountId: data.id,
+      username: data.username,
+    };
+  } catch (error) {
+    console.error('Verify token error:', error);
+    throw new TRPCError({
+      code: 'INTERNAL_SERVER_ERROR',
+      message: error instanceof Error ? error.message : '驗證 Token 失敗',
+    });
+  }
+});
+
+/**
  * Instagram API 路由
  */
 export const instagramRouter = router({
+  verifyToken,
   createMediaContainer,
   checkMediaStatus,
   publishMedia,
