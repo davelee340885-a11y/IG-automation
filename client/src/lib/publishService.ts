@@ -72,9 +72,9 @@ export async function publishPostToInstagram(
       console.log(`   狀態: ${status}, 嘗試次數: ${attempts}/${maxAttempts}`);
     }
 
-    // 支持不同大小寫的狀態字串
+    // 支持包含描述的狀態字串（例如："Finished: Media has been uploaded...")
     const normalizedStatus = status.toUpperCase();
-    if (normalizedStatus !== 'FINISHED') {
+    if (!normalizedStatus.includes('FINISHED')) {
       throw new Error(
         `媒體處理超時或失敗。最終狀態: ${status}`
       );
