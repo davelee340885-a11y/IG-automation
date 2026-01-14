@@ -30,10 +30,23 @@ export async function publishPostToInstagram(
   try {
     console.log('📤 開始發佈貼文到 Instagram...');
 
-    // 步驟 1：創建媒體容器
+    // 步驟 1：上傳圖片到 S3
+    console.log('📤 上傳圖片到 S3...');
+    const { url: publicImageUrl } = await trpcClient.client.upload.uploadImage.mutate({
+      imageUrl: request.imageUrl,
+      filename: `${request.postId}.png`,
+    });
+
+    if (!publicImageUrl) {
+      throw new Error('圖片上傳失敗');
+    }
+
+    console.log(`✅ 圖片已上傳: ${publicImageUrl}`);
+
+    // 步驟 2：創建媒體容器
     console.log('📦 創建媒體容器...');
     const { creationId } = await trpcClient.client.instagram.createMediaContainer.mutate({
-      imageUrl: request.imageUrl,
+      imageUrl: publicImageUrl,
       caption: request.caption,
     });
 
@@ -43,7 +56,7 @@ export async function publishPostToInstagram(
 
     console.log(`✅ 媒體容器已創建: ${creationId}`);
 
-    // 步驟 2：等待媒體處理完成
+    // 步驟 3：等待媒體處理完成
     console.log('⏳ 等待媒體處理...');
     let status = 'IN_PROGRESS';
     let attempts = 0;
@@ -67,7 +80,7 @@ export async function publishPostToInstagram(
 
     console.log('✅ 媒體處理完成');
 
-    // 步驟 3：發佈媒體
+    // 步驟 4：發佈媒體
     console.log('📤 發佈媒體...');
     const { mediaId } = await trpcClient.client.instagram.publishMedia.mutate({
       creationId,
